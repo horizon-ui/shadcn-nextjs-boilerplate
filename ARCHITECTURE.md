@@ -1,18 +1,26 @@
 # Architecture Documentation
 
-This document describes the architecture and patterns implemented in this Next.js 15 application, following the specifications in `AGENTS_FRONTEND.machine.yaml`.
+This document describes the architecture and patterns implemented in this Next.js 15 application, following the specifications in `AGENTS_FRONTEND.machine.yaml` and `AGENTS_BACKEND.yaml`.
 
 ## Overview
 
-This is an enterprise-grade Next.js 15 application using the App Router with a server-first architecture, strict TypeScript, and comprehensive error handling.
+This is an enterprise-grade Next.js 15 application using the App Router with a server-first architecture, strict TypeScript, comprehensive error handling, and three-layer backend architecture.
 
 ## Core Principles
 
+### Frontend (AGENTS_FRONTEND.machine.yaml)
 1. **Server-First**: Use Server Components by default (RSC)
 2. **Type Safety**: Strict TypeScript with branded types for critical values
 3. **Performance**: LCP < 2.5s, INP < 200ms, CLS < 0.1
 4. **Accessibility**: WCAG 2.1 AA compliance
 5. **Security**: Input validation, output encoding, security headers
+
+### Backend (AGENTS_BACKEND.yaml)
+1. **Three-Layer Architecture**: Handler → Service → Repository
+2. **Security First**: P0 security patterns never compromised
+3. **Error Classification**: Transient (retry) vs Permanent (DLQ)
+4. **Correlation IDs**: Every log and error includes correlation ID
+5. **Write Classification**: Document sync vs async for every write
 
 ## Folder Structure
 
@@ -261,9 +269,220 @@ logger.info('User created', { userId, email });
 logger.error('Failed to create user', error, { userId });
 ```
 
+## Three-Layer Backend Architecture
+
+Following AGENTS_BACKEND.yaml, server-side code is organized into three strict layers:
+
+### Layer 1: Handler (Server Actions)
+
+**Location**: `data/server/*.actions.ts`
+
+**Responsibilities**:
+- Parse and validate HTTP input with Zod
+- Create request context with correlation IDs
+- Call service layer
+- Map domain objects to response DTOs
+- Handle errors and return user-friendly messages
+
+**Rules**:
+- MUST use "use server" directive
+- MAY import: services, middleware, types
+- MUST NOT import: repository
+
+**Example**:
+```typescript
+'use server';
+
+export async function getUserAction(input: unknown): Promise<Result<UserDTO>> {
+  // 1. Create context with correlation ID
+  const context = createContext(undefined, currentUserId, currentUserRole);
+
+  return runWithContext(context, async () => {
+    // 2. Validate input
+    const validation = InputSchema.safeParse(input);
+    if (!validation.success) {
+      return err(new ValidationError(validation.error.message));
+    }
+
+    // 3. Call service
+    const service = new UserService();
+    const result = await service.getUserById(userId);
+
+    // 4. Return DTO
+    return mapToDTO(result);
+  });
+}
+```
+
+### Layer 2: Service
+
+**Location**: `services/*.service.ts`
+
+**Responsibilities**:
+- RBAC permission checks
+- Business logic and rules
+- Orchestration between repositories
+- Write classification (sync vs async)
+
+**Rules**:
+- MAY import: repository, lib, types, utils
+- MUST NOT import: handlers
+
+**Example**:
+```typescript
+export class UserService {
+  async updateUserRole(userId: UserId, newRole: Role): Promise<Result<User>> {
+    // 1. RBAC check
+    requirePermission(Permission.USER_DELETE);
+
+    // 2. Write classification
+    const classification = classifyWrite('user.role');
+    // WRITE: SYNCHRONOUS - Reason: P0 security - Max delay: 0ms
+
+    // 3. Business logic
+    return await this.repository.update(userId, { role: newRole });
+  }
+}
+```
+
+### Layer 3: Repository
+
+**Location**: `lib/repository/*.repository.ts`
+
+**Responsibilities**:
+- Database queries only (Drizzle, Prisma, etc.)
+- Map database results to domain objects
+- Handle database errors
+
+**Rules**:
+- MAY import: schemas, types
+- MUST NOT import: handlers, services
+
+**Example**:
+```typescript
+export class UserRepository {
+  async findById(id: UserId): Promise<Result<User>> {
+    try {
+      const user = await db.user.findUnique({ where: { id } });
+      return ok(user);
+    } catch (error) {
+      return err(new DatabaseError('Failed to find user', error));
+    }
+  }
+}
+```
+
+## Error Classification
+
+Following AGENTS_BACKEND.yaml, all errors are classified for retry behavior:
+
+### ErrorType.TRANSIENT (Retry)
+- Network errors
+- Timeouts
+- Rate limits
+- Temporary database connection issues
+
+### ErrorType.PERMANENT (DLQ - Do Not Retry)
+- Validation errors
+- Not found errors
+- Authentication/authorization errors
+- Business logic violations
+
+### ErrorType.UNKNOWN
+- Errors that need investigation
+- Default classification
+
+**Example**:
+```typescript
+export class RateLimitError extends AppError {
+  constructor(message: string = 'Rate limit exceeded', retryAfter?: number) {
+    super(message, 'RATE_LIMIT', 429, ErrorType.TRANSIENT);
+  }
+}
+
+// Automatic retry for transient errors
+await retryWithBackoff(async () => {
+  return await apiCall();
+}, 3, 1000);
+```
+
+## Write Classification
+
+Following AGENTS_BACKEND.yaml, every write operation must be classified:
+
+### SYNCHRONOUS Writes
+- **Security-critical**: user.role, user.status (max delay: 0ms)
+- **User preferences**: user.displayName, user.theme (max delay: 50ms)
+- **Blocking operations**: account creation, session creation
+
+### ASYNCHRONOUS Writes
+- **Audit timestamps**: user.lastLoginAt (max delay: 10s)
+- **Activity feeds**: notifications (max delay: 10s)
+
+### ASYNCHRONOUS_WITH_DLQ
+- **Audit logs**: compliance data (max delay: 30s)
+
+**Example**:
+```typescript
+// WRITE: SYNCHRONOUS - Reason: P0 security requirement - Max delay: 0ms
+async updateUserRole(userId: UserId, role: Role): Promise<Result<User>> {
+  const classification = classifyWrite('user.role');
+  logger.info(formatWriteComment(classification));
+
+  // Always execute synchronously for security
+  return await this.repository.update(userId, { role });
+}
+
+// WRITE: ASYNCHRONOUS - Reason: Timestamp for audit - Max delay: 10000ms
+async recordLogin(userId: UserId): Promise<Result<void>> {
+  const classification = classifyWrite('user.lastLoginAt');
+
+  // Fire and forget - don't block request
+  this.repository.updateLastLogin(userId).catch(logger.error);
+  return ok(undefined);
+}
+```
+
+## Correlation IDs
+
+Following AGENTS_BACKEND.yaml, every log and error includes a correlation ID:
+
+```typescript
+import { runWithContext, createContext, getCorrelationId } from '@/lib/context';
+
+// Create context at request entry point
+const context = createContext(headers, userId, userRole, path);
+
+// Run operations with context
+runWithContext(context, async () => {
+  // All logs automatically include correlation ID
+  logger.info('Processing request');  // [correlationId] included
+
+  // Errors include correlation ID
+  throw new Error('Something failed');  // correlationId in error
+});
+```
+
+## RBAC (Role-Based Access Control)
+
+```typescript
+import { requirePermission, Permission, Role } from '@/lib/rbac';
+
+// Check permission (throws ForbiddenError if not authorized)
+requirePermission(Permission.USER_WRITE);
+
+// Check multiple permissions
+requireAllPermissions([Permission.USER_WRITE, Permission.ADMIN_READ]);
+requireAnyPermission([Permission.USER_WRITE, Permission.ADMIN_WRITE]);
+
+// Check role
+requireRole(Role.ADMIN);
+```
+
 ## References
 
-- `AGENTS_FRONTEND.machine.yaml` - Full architectural manifest
+- `AGENTS_FRONTEND.machine.yaml` - Frontend architectural manifest
+- `AGENTS_BACKEND.yaml` - Backend architectural manifest
 - Next.js 15 documentation
 - React Server Components
 - TanStack Query

@@ -1,9 +1,12 @@
 /**
  * Logging utilities
- * Following the AGENTS_FRONTEND.machine.yaml manifest
+ * Following the AGENTS_FRONTEND.machine.yaml and AGENTS_BACKEND.yaml manifests
  *
  * @see AGENTS_FRONTEND.machine.yaml - error_handling.logging
+ * @see AGENTS_BACKEND.yaml - principles.correlationid_everywhere
  */
+
+import { getContext, getCorrelationId } from './context';
 
 type LogLevel = 'debug' | 'info' | 'warn' | 'error' | 'fatal';
 
@@ -15,6 +18,9 @@ interface LogEntry {
   level: LogLevel;
   message: string;
   timestamp: string;
+  correlationId?: string;
+  userId?: string;
+  userRole?: string;
   context?: LogContext;
   error?: Error;
 }
@@ -28,14 +34,17 @@ class Logger {
   private isServer = typeof window === 'undefined';
 
   private formatMessage(entry: LogEntry): string {
-    const { level, message, timestamp, context, error } = entry;
+    const { level, message, timestamp, correlationId, userId, userRole, context, error } = entry;
 
     if (this.isServer) {
-      // Server-side: structured JSON logging
+      // Server-side: structured JSON logging with correlation ID
       return JSON.stringify({
         level,
         message,
         timestamp,
+        correlationId,
+        userId,
+        userRole,
         ...context,
         ...(error && {
           error: {
@@ -47,8 +56,13 @@ class Logger {
       });
     }
 
-    // Client-side: readable format
-    let formatted = `[${timestamp}] [${level.toUpperCase()}] ${message}`;
+    // Client-side: readable format with correlation ID
+    let formatted = `[${timestamp}] [${level.toUpperCase()}]`;
+    if (correlationId) {
+      formatted += ` [${correlationId}]`;
+    }
+    formatted += ` ${message}`;
+
     if (context && Object.keys(context).length > 0) {
       formatted += `\nContext: ${JSON.stringify(context, null, 2)}`;
     }
@@ -59,10 +73,16 @@ class Logger {
   }
 
   private log(level: LogLevel, message: string, context?: LogContext, error?: Error) {
+    // Get correlation ID and user info from context
+    const requestContext = getContext();
+
     const entry: LogEntry = {
       level,
       message,
       timestamp: new Date().toISOString(),
+      correlationId: requestContext?.correlationId,
+      userId: requestContext?.userId,
+      userRole: requestContext?.userRole,
       context,
       error,
     };
