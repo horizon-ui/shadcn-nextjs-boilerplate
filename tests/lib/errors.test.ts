@@ -11,6 +11,7 @@ import {
   NetworkError,
   RateLimitError,
   classifyError,
+  isRetryableError,
 } from '@/lib/errors';
 
 describe('Error Classification', () => {
@@ -79,23 +80,37 @@ describe('Error Classification', () => {
   describe('classifyError', () => {
     it('should classify ValidationError as PERMANENT', () => {
       const error = new ValidationError('Invalid');
-      const classification = classifyError(error);
-      expect(classification.errorType).toBe(ErrorType.PERMANENT);
-      expect(classification.shouldRetry).toBe(false);
+      const errorType = classifyError(error);
+      expect(errorType).toBe(ErrorType.PERMANENT);
+      expect(isRetryableError(error)).toBe(false);
     });
 
     it('should classify NetworkError as TRANSIENT', () => {
       const error = new NetworkError('Network failed');
-      const classification = classifyError(error);
-      expect(classification.errorType).toBe(ErrorType.TRANSIENT);
-      expect(classification.shouldRetry).toBe(true);
+      const errorType = classifyError(error);
+      expect(errorType).toBe(ErrorType.TRANSIENT);
+      expect(isRetryableError(error)).toBe(true);
     });
 
     it('should classify unknown errors as UNKNOWN', () => {
       const error = new Error('Unknown error');
-      const classification = classifyError(error);
-      expect(classification.errorType).toBe(ErrorType.UNKNOWN);
-      expect(classification.shouldRetry).toBe(false);
+      const errorType = classifyError(error);
+      expect(errorType).toBe(ErrorType.UNKNOWN);
+      expect(isRetryableError(error)).toBe(false);
+    });
+
+    it('should classify network-like error messages as TRANSIENT', () => {
+      const error = new Error('connection timeout');
+      const errorType = classifyError(error);
+      expect(errorType).toBe(ErrorType.TRANSIENT);
+      expect(isRetryableError(error)).toBe(true);
+    });
+
+    it('should classify validation-like error messages as PERMANENT', () => {
+      const error = new Error('validation failed');
+      const errorType = classifyError(error);
+      expect(errorType).toBe(ErrorType.PERMANENT);
+      expect(isRetryableError(error)).toBe(false);
     });
   });
 });
