@@ -2,6 +2,7 @@ import { PropsWithChildren } from 'react';
 import '@/styles/globals.css';
 import { ThemeProvider } from './theme-provider';
 import { WebVitals } from '@/components/analytics/web-vitals';
+import { SessionProvider } from '@/components/auth/SessionProvider';
 
 export const dynamic = 'force-dynamic';
 
@@ -72,9 +73,11 @@ export default function RootLayout({
       </head>
       <body id={'root'} className="loading bg-white">
         <WebVitals />
-        <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
-          <main id="skip">{children}</main>
-        </ThemeProvider>
+        <SessionProvider>
+          <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+            <main id="skip">{children}</main>
+          </ThemeProvider>
+        </SessionProvider>
       </body>
     </html>
   );

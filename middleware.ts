@@ -1,14 +1,40 @@
 /**
  * Next.js Middleware
  * Runs on every request before reaching route handlers
- * Implements: Rate limiting, request logging, security headers
+ * Implements: Authentication, Rate limiting, Security headers
  */
 
 import { NextRequest, NextResponse } from 'next/server';
 import { checkRateLimit, getRateLimitHeaders } from './lib/rate-limit';
+import { auth } from '@/auth.config';
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  // Authentication check for protected routes
+  const protectedRoutes = ['/dashboard', '/api/user', '/api/admin'];
+  const isProtectedRoute = protectedRoutes.some((route) =>
+    pathname.startsWith(route)
+  );
+
+  if (isProtectedRoute) {
+    const session = await auth();
+
+    if (!session) {
+      // Redirect to signin for unauthenticated users
+      const signInUrl = new URL('/dashboard/signin', request.url);
+      signInUrl.searchParams.set('callbackUrl', pathname);
+      return NextResponse.redirect(signInUrl);
+    }
+
+    // Check role-based access (example for admin routes)
+    if (pathname.startsWith('/api/admin') && session.user.role !== 'admin') {
+      return NextResponse.json(
+        { error: 'Forbidden', message: 'Insufficient permissions' },
+        { status: 403 }
+      );
+    }
+  }
 
   // Skip rate limiting for health check and static assets
   if (pathname === '/api/health') {
