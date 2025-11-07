@@ -1,0 +1,47 @@
+{
+  "cloudflareAccountHash": "REPLACE_WITH_YOUR_CLOUDFLARE_ACCOUNT_HASH",
+  "presets": {
+    "hero": {
+      "name": "hero",
+      "description": "Large hero images",
+      "widths": [800, 1200, 1920],
+      "quality": 85,
+      "fit": "cover"
+    },
+    "thumbnail": {
+      "name": "thumbnail",
+      "description": "Small thumbnail images",
+      "widths": [150, 300],
+      "quality": 80,
+      "fit": "cover"
+    },
+    "avatar": {
+      "name": "avatar",
+      "description": "User avatar images",
+      "widths": [64, 128, 256],
+      "quality": 85,
+      "fit": "cover"
+    },
+    "card": {
+      "name": "card",
+      "description": "Card images",
+      "widths": [400, 600, 800],
+      "quality": 85,
+      "fit": "cover"
+    },
+    "gallery": {
+      "name": "gallery",
+      "description": "Gallery images",
+      "widths": [600, 800, 1200],
+      "quality": 85,
+      "fit": "scale-down"
+    }
+  },
+  "defaults": {
+    "quality": 85,
+    "format": "auto",
+    "fit": "scale-down"
+  },
+  "allowedFormats": ["webp", "avif", "jpeg", "png"],
+  "maxSourceSize": 2097152
+}

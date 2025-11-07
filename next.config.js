@@ -1,5 +1,12 @@
+/**
+ * Next.js configuration
+ * Following the AGENTS_FRONTEND.machine.yaml manifest
+ *
+ * @see AGENTS_FRONTEND.machine.yaml - security.headers_required
+ */
+
 const nextConfig = {
-  reactStrictMode: false, // changed this to false
+  reactStrictMode: true, // Enable strict mode for better error detection
   images: {
     domains: [
       'images.unsplash.com',
@@ -20,6 +27,35 @@ const nextConfig = {
         pathname: '**',
       },
     ],
+  },
+  async headers() {
+    return [
+      {
+        source: '/:path*',
+        headers: [
+          {
+            key: 'X-Frame-Options',
+            value: 'SAMEORIGIN',
+          },
+          {
+            key: 'X-Content-Type-Options',
+            value: 'nosniff',
+          },
+          {
+            key: 'Referrer-Policy',
+            value: 'origin-when-cross-origin',
+          },
+          {
+            key: 'Permissions-Policy',
+            value: 'camera=(), microphone=(), geolocation=(), interest-cohort=()',
+          },
+          {
+            key: 'Strict-Transport-Security',
+            value: 'max-age=63072000; includeSubDomains; preload',
+          },
+        ],
+      },
+    ];
   },
 };
 
