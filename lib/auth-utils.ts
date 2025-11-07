@@ -1,10 +1,12 @@
 /**
  * Authentication Utilities
- * Helper functions for NextAuth.js integration
+ * Helper functions for NextAuth.js integration with RBAC
  */
 
 import { auth } from '@/auth.config';
 import { redirect } from 'next/navigation';
+import { Role, Permission, hasPermission, hasRole } from './rbac';
+import { UserId } from '@/types/branded';
 
 /**
  * Get current session or redirect to signin
@@ -59,25 +61,55 @@ export async function getUserId(): Promise<string> {
 }
 
 /**
- * Check if user has permission
- * Integrate with your RBAC system
+ * Check if user has permission (RBAC integration)
  */
-export async function checkPermission(permission: string): Promise<boolean> {
+export async function checkPermission(permission: Permission): Promise<boolean> {
   const session = await getSession();
 
-  if (!session) {
+  if (!session || !session.user.role) {
     return false;
   }
 
-  // TODO: Integrate with lib/rbac.ts
-  // const rbac = new RBAC();
-  // return rbac.can(session.user.role, permission);
+  return hasPermission(session.user.role as Role, permission);
+}
 
-  // Placeholder implementation
-  if (session.user.role === 'admin') {
-    return true;
+/**
+ * Require specific permission or redirect
+ */
+export async function requirePermission(permission: Permission) {
+  const session = await getRequiredSession();
+
+  if (!session.user.role || !hasPermission(session.user.role as Role, permission)) {
+    redirect('/dashboard');
   }
 
-  // Add your permission logic here
-  return false;
+  return session;
+}
+
+/**
+ * Check if user has any of the required permissions
+ */
+export async function hasAnyPermission(permissions: Permission[]): Promise<boolean> {
+  const session = await getSession();
+
+  if (!session || !session.user.role) {
+    return false;
+  }
+
+  return permissions.some((permission) =>
+    hasPermission(session.user.role as Role, permission)
+  );
+}
+
+/**
+ * Check if user has specific role
+ */
+export async function checkRole(role: Role): Promise<boolean> {
+  const session = await getSession();
+
+  if (!session || !session.user.role) {
+    return false;
+  }
+
+  return hasRole(role);
 }

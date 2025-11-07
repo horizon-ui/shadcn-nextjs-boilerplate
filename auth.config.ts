@@ -8,7 +8,12 @@
 
 import NextAuth, { NextAuthConfig } from 'next-auth';
 import Google from 'next-auth/providers/google';
+import GitHub from 'next-auth/providers/github';
+import Microsoft from 'next-auth/providers/microsoft-entra-id';
+import Credentials from 'next-auth/providers/credentials';
 import { JWT } from 'next-auth/jwt';
+import { verifyUserCredentials, upsertOAuthUser } from './lib/user-store';
+import { validatePasswordStrength } from './lib/password';
 
 // Extend NextAuth types
 declare module 'next-auth' {
@@ -39,6 +44,7 @@ declare module 'next-auth/jwt' {
 
 export const authConfig: NextAuthConfig = {
   providers: [
+    // Google OAuth
     Google({
       clientId: process.env.GOOGLE_CLIENT_ID!,
       clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
@@ -48,6 +54,57 @@ export const authConfig: NextAuthConfig = {
           access_type: 'offline',
           response_type: 'code',
         },
+      },
+    }),
+
+    // GitHub OAuth
+    GitHub({
+      clientId: process.env.GITHUB_CLIENT_ID!,
+      clientSecret: process.env.GITHUB_CLIENT_SECRET!,
+    }),
+
+    // Microsoft OAuth
+    Microsoft({
+      clientId: process.env.MICROSOFT_CLIENT_ID!,
+      clientSecret: process.env.MICROSOFT_CLIENT_SECRET!,
+      tenantId: process.env.MICROSOFT_TENANT_ID || 'common',
+    }),
+
+    // Email/Password Authentication
+    Credentials({
+      name: 'credentials',
+      credentials: {
+        email: {
+          label: 'Email',
+          type: 'email',
+          placeholder: 'user@example.com',
+        },
+        password: {
+          label: 'Password',
+          type: 'password',
+        },
+      },
+      async authorize(credentials) {
+        if (!credentials?.email || !credentials?.password) {
+          return null;
+        }
+
+        const user = await verifyUserCredentials(
+          credentials.email as string,
+          credentials.password as string
+        );
+
+        if (!user) {
+          return null;
+        }
+
+        return {
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          image: user.image,
+          role: user.role,
+        };
       },
     }),
   ],
@@ -60,18 +117,40 @@ export const authConfig: NextAuthConfig = {
 
   callbacks: {
     async signIn({ user, account, profile }) {
-      // Add custom sign-in logic here
-      // Example: Check if user email is in allowed list
+      // Validate email
       if (!user.email) {
         return false;
       }
 
-      // Example: Domain whitelist
-      // const allowedDomains = ['yourcompany.com'];
-      // const emailDomain = user.email.split('@')[1];
-      // if (!allowedDomains.includes(emailDomain)) {
-      //   return false;
-      // }
+      // Handle OAuth providers (Google, GitHub, Microsoft)
+      if (account?.provider && account.provider !== 'credentials') {
+        try {
+          // Create or update user in store
+          const storedUser = await upsertOAuthUser({
+            email: user.email,
+            name: user.name || undefined,
+            image: user.image || undefined,
+            provider: account.provider as 'google' | 'github' | 'microsoft',
+            providerId: account.providerAccountId,
+          });
+
+          // Assign role based on email domain
+          const emailDomain = user.email.split('@')[1];
+          if (emailDomain === 'yourcompany.com') {
+            user.role = 'admin';
+          } else if (emailDomain === 'partner.com') {
+            user.role = 'super_admin';
+          } else {
+            user.role = storedUser.role;
+          }
+
+          // Update user ID to match stored user
+          user.id = storedUser.id;
+        } catch (error) {
+          console.error('Error upserting OAuth user:', error);
+          return false;
+        }
+      }
 
       return true;
     },
