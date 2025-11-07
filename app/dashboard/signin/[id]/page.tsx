@@ -1,7 +1,6 @@
 import DefaultAuth from '@/components/auth';
 import AuthUI from '@/components/auth/AuthUI';
 import { redirect } from 'next/navigation';
-import { createClient } from '@/utils/supabase/server';
 import { cookies } from 'next/headers';
 import {
   getAuthTypes,
@@ -35,11 +34,9 @@ export default async function SignIn({
   }
 
   // Check if the user is already logged in and redirect to the account page if so
-  const supabase = createClient();
-
-  const {
-    data: { user }
-  } = await supabase.auth.getUser();
+  // TODO: Replace with your auth solution
+  // const user = await getCurrentUser();
+  const user = null;
 
   if (user && viewProp !== 'update_password') {
     return redirect('/dashboard/main');

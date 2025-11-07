@@ -1,11 +1,31 @@
 import Stripe from 'stripe';
 import { stripe } from '@/utils/stripe/config';
-import {
-  upsertProductRecord,
-  upsertPriceRecord,
-  manageSubscriptionStatusChange
-} from '@/utils/supabase-admin';
 import { headers } from 'next/headers';
+
+// TODO: Implement database operations for Cloudflare deployment
+// These functions should sync Stripe data to your database (D1, etc.)
+async function upsertProductRecord(product: Stripe.Product) {
+  console.log('TODO: Upsert product to database:', product.id);
+  // Implement database sync logic here
+}
+
+async function upsertPriceRecord(price: Stripe.Price) {
+  console.log('TODO: Upsert price to database:', price.id);
+  // Implement database sync logic here
+}
+
+async function manageSubscriptionStatusChange(
+  subscriptionId: string,
+  customerId: string,
+  createAction: boolean
+) {
+  console.log('TODO: Manage subscription status in database:', {
+    subscriptionId,
+    customerId,
+    createAction
+  });
+  // Implement subscription management logic here
+}
 
 const relevantEvents = new Set([
   'product.created',

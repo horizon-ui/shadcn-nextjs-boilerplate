@@ -5,7 +5,14 @@ import MainChart from '@/components/dashboard/main/cards/MainChart';
 import MainDashboardTable from '@/components/dashboard/main/cards/MainDashboardTable';
 import DashboardLayout from '@/components/layout';
 import tableDataUserReports from '@/variables/tableDataUserReports';
-import { User } from '@supabase/supabase-js';
+
+// TODO: Replace with your custom User type
+type User = {
+  id: string;
+  email?: string;
+  [key: string]: any;
+};
+
 interface Props {
   user: User | null | undefined;
   userDetails: { [x: string]: any } | null | any;

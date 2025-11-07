@@ -1,15 +1,12 @@
-import { getUserDetails, getUser } from '@/utils/supabase/queries';
-
 import Chat from '@/components/dashboard/ai-chat';
 import { redirect } from 'next/navigation';
-import { createClient } from '@/utils/supabase/server';
 
 export default async function AiChat() {
-  const supabase = createClient();
-  const [user, userDetails] = await Promise.all([
-    getUser(supabase),
-    getUserDetails(supabase)
-  ]);
+  // TODO: Replace with your auth solution
+  // const user = await getCurrentUser();
+  // const userDetails = await getUserDetails();
+  const user = null;
+  const userDetails = null;
 
   if (!user) {
     return redirect('/dashboard/signin');

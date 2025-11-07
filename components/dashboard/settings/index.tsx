@@ -4,21 +4,24 @@
 import DashboardLayout from '@/components/layout';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { User } from '@supabase/supabase-js';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { createClient } from '@/utils/supabase/client';
 import { getURL, getStatusRedirect } from '@/utils/helpers';
 import Notifications from './components/notification-settings';
 import { Input } from '@/components/ui/input';
 
+// TODO: Replace with your own User type when implementing authentication
+type User = {
+  id: string;
+  email?: string;
+  [key: string]: any;
+} | null;
+
 interface Props {
-  user: User | null | undefined;
+  user: User | undefined;
   userDetails: { [x: string]: any } | null;
 }
-
-const supabase = createClient();
 export default function Settings(props: Props) {
   // Input States
   const [nameError, setNameError] = useState<{
@@ -32,54 +35,40 @@ export default function Settings(props: Props) {
 
   const handleSubmitEmail = async (e: React.FormEvent<HTMLFormElement>) => {
     setIsSubmitting(true);
+    e.preventDefault();
+
     // Check if the new email is the same as the old email
-    if (e.currentTarget.newEmail.value === props.user.email) {
-      e.preventDefault();
+    if (e.currentTarget.newEmail.value === props.user?.email) {
       setIsSubmitting(false);
       return;
     }
+
     // Get form data
     const newEmail = e.currentTarget.newEmail.value.trim();
-    const callbackUrl = getURL(
-      getStatusRedirect(
-        '/dashboard/settings',
-        'Success!',
-        `Your email has been updated.`
-      )
-    );
-    e.preventDefault();
-    const { error } = await supabase.auth.updateUser(
-      { email: newEmail },
-      {
-        emailRedirectTo: callbackUrl
-      }
-    );
+
+    // TODO: Implement email update logic for your authentication system
+    console.log('Update email to:', newEmail);
+
     router.push('/dashboard/settings');
     setIsSubmitting(false);
   };
 
   const handleSubmitName = async (e: React.FormEvent<HTMLFormElement>) => {
     setIsSubmitting(true);
+    e.preventDefault();
+
     // Check if the new name is the same as the old name
-    if (e.currentTarget.fullName.value === props.user.user_metadata.full_name) {
-      e.preventDefault();
+    if (e.currentTarget.fullName.value === props.userDetails?.full_name) {
       setIsSubmitting(false);
       return;
     }
+
     // Get form data
     const fullName = e.currentTarget.fullName.value.trim();
 
-    const { error } = await supabase
-      .from('users')
-      .update({ full_name: fullName })
-      .eq('id', props.user?.id);
-    if (error) {
-      console.log(error);
-    }
-    e.preventDefault();
-    supabase.auth.updateUser({
-      data: { full_name: fullName }
-    });
+    // TODO: Implement name update logic for your authentication system
+    console.log('Update name to:', fullName);
+
     router.push('/dashboard/settings');
     setIsSubmitting(false);
   };

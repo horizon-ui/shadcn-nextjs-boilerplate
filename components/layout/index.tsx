@@ -4,7 +4,6 @@ import { routes } from '@/components/routes';
 import Sidebar from '@/components/sidebar/Sidebar';
 import { Toaster } from '@/components/ui/toaster';
 import { getActiveRoute } from '@/utils/navigation';
-import { User } from '@supabase/supabase-js';
 import { usePathname } from 'next/navigation';
 import {
   OpenContext,
@@ -13,12 +12,19 @@ import {
 } from '@/contexts/layout';
 import React from 'react';
 
+// TODO: Replace with your own User type when implementing authentication
+type User = {
+  id: string;
+  email?: string;
+  [key: string]: any;
+} | null;
+
 interface Props {
   children: React.ReactNode;
   title: string;
   description: string;
-  user: User | null | undefined;
-  userDetails: User | null | undefined | any;
+  user: User | undefined;
+  userDetails: any;
 }
 
 const DashboardLayout: React.FC<Props> = (props: Props) => {

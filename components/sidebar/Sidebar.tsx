@@ -18,11 +18,7 @@ import { Scrollbars } from 'react-custom-scrollbars-2';
 import { HiX } from 'react-icons/hi';
 import { HiBolt } from 'react-icons/hi2';
 import { HiOutlineArrowRightOnRectangle } from 'react-icons/hi2';
-import { getRedirectMethod } from '@/utils/auth-helpers/settings';
 import { UserContext, UserDetailsContext } from '@/contexts/layout';
-import { createClient } from '@/utils/supabase/client';
-
-const supabase = createClient();
 
 export interface SidebarProps extends PropsWithChildren {
   routes: IRoute[];
@@ -30,14 +26,14 @@ export interface SidebarProps extends PropsWithChildren {
 }
 
 function Sidebar(props: SidebarProps) {
-  const router = getRedirectMethod() === 'client' ? useRouter() : null;
+  const router = useRouter();
   const { routes } = props;
 
   const user = useContext(UserContext);
   const userDetails = useContext(UserDetailsContext);
-  const handleSignOut = async (e) => {
+  const handleSignOut = async (e: React.MouseEvent<HTMLButtonElement>) => {
     e.preventDefault();
-    supabase.auth.signOut();
+    // TODO: Implement sign out logic for your authentication system
     router.push('/dashboard/signin');
   };
   // SIDEBAR
@@ -95,19 +91,17 @@ function Sidebar(props: SidebarProps) {
               <div className="mt-5 flex w-full items-center rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
                 <a href="/dashboard/dashboard/settings">
                   <Avatar className="min-h-10 min-w-10">
-                    <AvatarImage src={user?.user_metadata.avatar_url} />
+                    <AvatarImage src={userDetails?.avatar_url} />
                     <AvatarFallback className="font-bold dark:text-zinc-950">
-                      {/* {userDetails.full_name
+                      {userDetails?.full_name
                         ? `${userDetails.full_name[0]}`
-                        : `${user?.user_metadata.email[0].toUpperCase()}`} */}
+                        : user?.email?.[0]?.toUpperCase() || 'U'}
                     </AvatarFallback>
                   </Avatar>
                 </a>
                 <a href="/dashboard/settings">
                   <p className="ml-2 mr-3 flex items-center text-sm font-semibold leading-none text-zinc-950 dark:text-white">
-                    {userDetails?.full_name ||
-                      user?.user_metadata?.full_name ||
-                      'User'}
+                    {userDetails?.full_name || user?.email || 'User'}
                   </p>
                 </a>
                 <Button

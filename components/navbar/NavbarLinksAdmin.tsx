@@ -8,7 +8,6 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu';
 import { OpenContext, UserContext } from '@/contexts/layout';
-import { getRedirectMethod } from '@/utils/auth-helpers/settings';
 import { useTheme } from 'next-themes';
 import { useRouter } from 'next/navigation';
 import React, { useContext, useEffect, useState } from 'react';
@@ -19,15 +18,13 @@ import {
   HiOutlineInformationCircle,
   HiOutlineArrowRightOnRectangle
 } from 'react-icons/hi2';
-import { createClient } from '@/utils/supabase/client';
 
-const supabase = createClient();
 export default function HeaderLinks(props: { [x: string]: any }) {
   const { open, setOpen } = useContext(OpenContext);
   const user = useContext(UserContext);
   const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
-  const router = getRedirectMethod() === 'client' ? useRouter() : null;
+  const router = useRouter();
   const onOpen = () => {
     setOpen(false);
   };
@@ -37,9 +34,9 @@ export default function HeaderLinks(props: { [x: string]: any }) {
     setMounted(true);
   }, []);
 
-  const handleSignOut = async (e) => {
+  const handleSignOut = async (e: React.MouseEvent<HTMLButtonElement>) => {
     e.preventDefault();
-    supabase.auth.signOut();
+    // TODO: Implement sign out logic for your authentication system
     router.push('/dashboard/signin');
   };
   if (!mounted) return null;
@@ -107,11 +104,9 @@ export default function HeaderLinks(props: { [x: string]: any }) {
       </Button>
       <a className="w-full" href="/dashboard/settings">
         <Avatar className="h-9 min-w-9 md:min-h-10 md:min-w-10">
-          <AvatarImage src={user?.user_metadata.avatar_url} />
+          <AvatarImage src="" />
           <AvatarFallback className="font-bold">
-            {user?.user_metadata.full_name
-              ? `${user?.user_metadata.full_name[0]}`
-              : `${user?.email[0].toUpperCase()}`}
+            {user?.email?.[0]?.toUpperCase() || 'U'}
           </AvatarFallback>
         </Avatar>
       </a>
