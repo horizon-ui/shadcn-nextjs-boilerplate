@@ -1,0 +1,794 @@
+```yaml
+'CLOUDFLARE_WORKERS_BACKEND.machine.yaml
+'Version: 2.1-production | Schema: 1.0 | AI Coding Agent Specification
+'Machine-executable rules for Cloudflare Workers backend development
+
+meta:
+  version: "2.1-production"
+  schema_version: "1.0"
+  platform: "cloudflare-workers"
+  runtime: "typescript-esm"
+  target: "ai-coding-agent"
+  scope: "backend-services-only"
+  compatible_with: ["2.0", "2.1"]
+  breaking_changes_from: ["1.x"]
+
+enforcement_levels:
+  CRITICAL:
+    weight: 100
+    enforcement: "runtime-fail-build-fail"
+    description: "System must fail if violated"
+  MANDATORY:
+    weight: 80
+    enforcement: "linter-pr-block"
+    description: "CI blocks merge on violation"
+  RECOMMENDED:
+    weight: 50
+    enforcement: "advisory-warning"
+    description: "Allow with documented justification"
+  TUNABLE:
+    weight: 0
+    enforcement: "configuration"
+    description: "Verify current values before applying"
+
+principles:
+  three_layer_arch:
+    rule: "Separate Handler/Service/Repository layers strictly"
+    level: CRITICAL
+    weight: 10
+    rationale: "Handler: HTTP+validation; Service: RBAC+logic; Repository: queries only"
+    validation:
+      pre_commit: ["check_no_db_queries_in_handlers", "check_no_http_in_repositories"]
+      ci: ["lint_rule_enforce_layer_boundaries"]
+    violation_example: "Handler calling D1 directly instead of Repository"
+  
+  security_first:
+    rule: "Never compromise P0 security patterns"
+    level: CRITICAL
+    weight: 10
+    includes: ["jwt_validation", "input_sanitization", "rbac", "secrets_management"]
+    validation:
+      pre_commit: ["check_all_inputs_validated_with_zod", "check_no_secrets_in_code"]
+      ci: ["security_scan", "secret_detection"]
+  
+  write_classification:
+    rule: "Document sync vs async decision for every write"
+    level: MANDATORY
+    weight: 7
+    validation:
+      code_review: ["check_write_operations_have_justification_comment"]
+    template: "// WRITE: SYNC/ASYNC - Reason: {reason} - Max delay: {delay}"
+  
+  error_by_type:
+    rule: "Classify transient (retry) vs permanent (DLQ) errors"
+    level: CRITICAL
+    weight: 9
+    validation:
+      ci: ["check_all_error_handlers_classify_error_type"]
+  
+  correlationid_everywhere:
+    rule: "Every log and error includes correlationId"
+    level: MANDATORY
+    weight: 8
+    validation:
+      ci: ["check_all_log_calls_include_correlationid"]
+
+architecture:
+  layers:
+    handler:
+      path_pattern: "^src/handlers/[a-z-]+Handler\\.ts$"
+      responsibilities: ["parse_http", "validate_jwt", "sanitize_inputs_zod"]
+      returns: ["Response (400/401/500)"]
+      must_import_from: ["services", "middleware", "types"]
+      must_not_import_from: ["repository"]
+      template: "ref:template.handler"
+    
+    service:
+      path_pattern: "^src/services/[a-z-]+Service\\.ts$"
+      responsibilities: ["check_rbac", "business_logic", "orchestration"]
+      throws: ["domain_errors"]
+      may_import_from: ["repository", "lib", "types", "utils"]
+      must_not_import_from: ["handlers"]
+      template: "ref:template.service"
+    
+    repository:
+      path_pattern: "^src/repository/[a-z-]+Repository\\.ts$"
+      responsibilities: ["drizzle_queries", "map_domain_objects"]
+      throws: ["db_errors"]
+      may_import_from: ["schemas", "types"]
+      must_not_import_from: ["handlers", "services"]
+      template: "ref:template.repository"
+
+write_classification:
+  decision_rules:
+    sync_security_critical:
+      priority: 1
+      weight: 100
+      conditions:
+        all_of:
+          - key: "affects_auth_or_permissions"
+            value: true
+      action: "SYNCHRONOUS"
+      reason: "P0 security requirement - must be immediate"
+      max_delay_ms: 0
+      examples: ["user.role = 'admin'", "user.status = 'suspended'"]
+    
+    sync_user_preference:
+      priority: 2
+      weight: 90
+      conditions:
+        all_of:
+          - key: "user_visible"
+            value: true
+          - key: "expects_immediate_feedback"
+            value: true
+      action: "SYNCHRONOUS"
+      reason: "UX requirement - user expects instant update"
+      max_delay_ms: 50
+      examples: ["user.displayName", "user.theme", "user.preferences.*"]
+    
+    sync_required_for_next_op:
+      priority: 3
+      weight: 85
+      conditions:
+        all_of:
+          - key: "blocking_operation"
+            value: true
+      action: "SYNCHRONOUS"
+      reason: "Next operation depends on this write"
+      examples: ["account creation before login", "session creation"]
+    
+    async_audit:
+      priority: 4
+      weight: 70
+      conditions:
+        any_of:
+          - key: "is_audit_log"
+            value: true
+          - key: "is_compliance_data"
+            value: true
+      action: "ASYNCHRONOUS_WITH_DLQ"
+      reason: "Eventual consistency acceptable; DLQ ensures compliance"
+      max_delay_ms: 30000
+      examples: ["auditLogs.*", "loginHistory.*"]
+    
+    async_timestamp:
+      priority: 5
+      weight: 60
+      conditions:
+        all_of:
+          - key: "audit_timestamp_only"
+            value: true
+          - key: "not_user_visible"
+            value: true
+      action: "ASYNCHRONOUS"
+      reason: "Timestamp for audit; no user impact"
+      max_delay_ms: 10000
+      examples: ["users.lastLoginAt", "users.updatedAt"]
+    
+    async_activity_feed:
+      priority: 6
+      weight: 50
+      conditions:
+        all_of:
+          - key: "user_visible"
+            value: true
+          - key: "ui_shows_delay_indicator"
+            value: true
+      action: "ASYNCHRONOUS"
+      reason: "UI handles delay gracefully with loading state"
+      max_delay_ms: 10000
+      examples: ["activityFeed.*"]
+  
+  batch_config:
+    maxBatchSize:
+      value: 50
+      type: "integer"
+      min: 1
+      max: 1000
+      tunable: true
+      impact: "higher_value_better_throughput"
+      tune_when: "traffic_patterns_change"
+    
+    flushIntervalMs:
+      value: 5000
+      type: "integer"
+      min: 100
+      max: 60000
+      unit: "milliseconds"
+      tunable: true
+      impact: "lower_value_lower_latency"
+      tune_when: "latency_requirements_change"
+    
+    maxRetries:
+      value: 3
+      type: "integer"
+      min: 1
+      max: 10
+      tunable: false
+      reason: "circuit_breaker_depends_on_this"
+    
+    backoffMs:
+      value: [100, 500, 2000]
+      type: "array<integer>"
+      tunable: true
+      description: "Exponential backoff between retries"
+
+error_handling:
+  classification_rules:
+    transient:
+      errors:
+        network_timeout: { retry: true, backoff: "exponential" }
+        connection_reset: { retry: true, backoff: "exponential" }
+        http_429: { retry: true, backoff: "exponential", max_retries: 5 }
+        http_503: { retry: true, backoff: "exponential" }
+        d1_connection_loss: { retry: true, backoff: "exponential" }
+      action: "RETRY_WITH_BACKOFF"
+      max_attempts: 3
+    
+    permanent:
+      errors:
+        http_400: { retry: false, dlq: true }
+        http_401: { retry: false, dlq: true }
+        http_403: { retry: false, dlq: true }
+        http_404: { retry: false, dlq: true }
+        schema_mismatch: { retry: false, dlq: true }
+        zod_validation_failure: { retry: false, dlq: true }
+        jwt_invalid: { retry: false, dlq: true }
+      action: "FAIL_TO_DLQ_IMMEDIATELY"
+  
+  circuit_breaker:
+    threshold:
+      value: 5
+      tunable: true
+      description: "Consecutive failures to trip circuit"
+    window_ms:
+      value: 60000
+      tunable: true
+    retry_interval_ms:
+      value: 10000
+      tunable: true
+    
+    state_machine:
+      states:
+        closed:
+          description: "Normal operation"
+          actions: ["track_failures"]
+          transitions:
+            - to: "open"
+              condition: "failure_count >= threshold within window"
+        
+        open:
+          description: "Circuit tripped"
+          actions: ["reject_with_503", "schedule_retry"]
+          transitions:
+            - to: "half_open"
+              condition: "retry_interval_elapsed"
+        
+        half_open:
+          description: "Testing recovery"
+          actions: ["allow_single_test_request"]
+          transitions:
+            - to: "closed"
+              condition: "test_request_succeeded"
+            - to: "open"
+              condition: "test_request_failed"
+    
+    alerts:
+      circuit_opened:
+        severity: "critical"
+        escalation_minutes: 5
+        action: "page_on_call"
+  
+  dead_letter_queue:
+    storage: "R2"
+    key_format: "failed-batches/{timestamp}-{correlationId}-{errorType}.json"
+    payload_schema:
+      required: ["batchId", "timestamp", "errorType", "errorMessage", "operations", "correlationId", "retryCount"]
+    
+    alerts:
+      dlq_write:
+        severity: "critical"
+        channel: "slack_alerts"
+        escalation_minutes: 60
+    
+    recovery_sop:
+      investigate:
+        owner: "on_call_engineer"
+        sla_hours: 4
+        sla_hours_if_security: 1
+      steps:
+        - "review_error_type_and_root_cause"
+        - "classify_permanent_vs_transient"
+        - "retry_via_admin_api_or_manual"
+        - "archive_to_failed_batches_resolved"
+        - "weekly_dlq_review_for_pattern_detection"
+
+observability:
+  slo_targets:
+    availability:
+      target_percent: 99.95
+      period: "monthly"
+      alert_threshold_percent: 99.9
+      alert_window_hours: 24
+    
+    api_latency_p99:
+      target_ms: 200
+      tunable: true
+      alert_threshold_ms: 500
+      alert_window_minutes: 10
+    
+    batch_latency:
+      target_ms: 50
+      alert_threshold_ms: 100
+      alert_window_minutes: 5
+    
+    error_rate:
+      target_percent: 0.1
+      scope: "5xx_only"
+      alert_threshold_percent: 1.0
+      alert_window_minutes: 15
+    
+    batch_success:
+      target_percent: 99.9
+      alert_threshold_percent: 99.5
+      alert_window_hours: 1
+  
+  structured_logging:
+    format: "JSON"
+    required_fields:
+      timestamp: { type: "string", format: "ISO-8601" }
+      correlationId: { type: "string", format: "uuid" }
+      level: { type: "enum", values: ["info", "warn", "error", "critical"] }
+      service: { type: "string" }
+      operation: { type: "string" }
+      userId: { type: "string", optional: true, redact_if_pii: true }
+      duration: { type: "integer", unit: "milliseconds", optional: true }
+      metadata: { type: "object", optional: true }
+    
+    security_rules:
+      never_log: ["passwords", "api_keys", "full_tokens", "ssn", "credit_cards"]
+      always_use_redaction_utility: true
+      redaction_patterns: ["api[_-]?key", "token", "secret", "password", "bearer"]
+    
+    sampling:
+      errors_warnings:
+        rate: 1.0
+        tunable: false
+      info_debug_production:
+        rate: 0.1
+        tunable: true
+    
+    retention:
+      standard_days: 30
+      audit_logs_days: 90
+  
+  alerts:
+    error_rate_spike:
+      condition: "5xx_rate > 1%"
+      action: "page_on_call"
+      escalation_minutes: 15
+      severity: "critical"
+    
+    dlq_write_detected:
+      condition: "dlq_write_count > 0"
+      action: "slack_alerts"
+      escalation_minutes: 60
+      severity: "critical"
+    
+    jwt_validation_spike:
+      condition: "jwt_validation_failures > 5%"
+      action: "investigate_potential_attack"
+      escalation_minutes: 30
+      severity: "high"
+    
+    d1_connection_failures:
+      condition: "d1_connection_failure_rate > 10%"
+      action: "circuit_breaker_trips_return_503"
+      escalation_minutes: 5
+      severity: "critical"
+    
+    latency_degradation:
+      condition: "p99_latency > 500ms for 10 minutes"
+      action: "review_scaling_bottlenecks"
+      escalation_minutes: 30
+      severity: "high"
+
+security:
+  authentication:
+    jwt_validation:
+      cache_jwks:
+        location: "KV"
+        ttl_seconds: 86400
+        key: "google:jwks"
+      validate:
+        - "signature"
+        - "expiration"
+        - "audience"
+      audience_env_var: "GOOGLE_CLIENT_ID"
+      max_token_age_seconds: 3600
+      on_signature_failure: "refresh_jwks_and_retry_once"
+    
+    client_token_refresh:
+      refresh_before_expiration_minutes: 5
+  
+  input_validation:
+    tool: "Zod"
+    layer: "Handler"
+    on_failure:
+      http_status: 400
+      message: "Invalid request"
+      never_expose: "validation_details"
+    template: "ref:template.input_validation"
+  
+  rate_limiting:
+    enforcement: "Cloudflare API Shield"
+    limits:
+      public: { requests_per_minute: 100, per: "IP" }
+      authenticated: { requests_per_minute: 1000, per: "user" }
+      admin: { requests_per_minute: 100, per: "user" }
+    on_exceeded: { http_status: 429, action: "block" }
+    emergency_bypass:
+      feature_flag: "RATE_LIMIT_BYPASS"
+      activation: "manual_only"
+  
+  authorization:
+    pattern: "RBAC"
+    layer: "Service"
+    roles: ["user", "admin", "system"]
+    audit_all_changes: true
+  
+  headers:
+    required:
+      Content-Security-Policy: "default-src 'self'"
+      X-Content-Type-Options: "nosniff"
+      X-Frame-Options: "DENY"
+      Strict-Transport-Security: "max-age=31536000; includeSubDomains"
+  
+  secrets:
+    storage: "Cloudflare Secrets Manager"
+    rotation:
+      api_keys_days: 90
+      certificates_days: 180
+      tunable: true
+    emergency_rotation:
+      steps: ["create_new_secret", "invalidate_old", "deploy_immediately"]
+    pre_commit_hook: "detect-secrets"
+    log_redaction: "automatic_via_logflare"
+  
+  cors:
+    rules:
+      public_read_only:
+        allow_origin: "*"
+        allow_credentials: false
+        vary_header: "Origin"
+      
+      authenticated:
+        allow_origin: "whitelisted_only"
+        allow_credentials: true
+        vary_header: "Origin"
+        whitelist_env_var: "ALLOWED_ORIGINS"
+
+error_message_templates:
+  validation_failure:
+    user_facing: "Invalid request. Please check your input and try again."
+    log_level: "warn"
+    http_status: 400
+    include_details: false
+  
+  authentication_failure:
+    user_facing: "Authentication failed. Please sign in again."
+    log_level: "warn"
+    http_status: 401
+    include_details: false
+  
+  authorization_failure:
+    user_facing: "You don't have permission to perform this action."
+    log_level: "warn"
+    http_status: 403
+    include_details: false
+  
+  internal_error:
+    user_facing: "An unexpected error occurred. Please try again later."
+    log_level: "error"
+    http_status: 500
+    include_details: false
+    include_correlation_id: true
+  
+  rate_limit_exceeded:
+    user_facing: "Too many requests. Please wait {retry_after} seconds."
+    log_level: "info"
+    http_status: 429
+    headers:
+      Retry-After: "{retry_after}"
+
+deployment:
+  state_machine:
+    states:
+      staging:
+        actions: ["run_full_test_suite"]
+        success_criteria: ["all_tests_pass"]
+        transitions:
+          - to: "canary_10_percent"
+            condition: "all_tests_pass"
+      
+      canary_10_percent:
+        duration_minutes: 30
+        monitors:
+          - metric: "error_rate"
+            threshold: "< 0.5%"
+            scope: "5xx_only"
+          - metric: "p99_latency_increase"
+            threshold: "< 50%"
+          - metric: "dlq_writes"
+            threshold: "0"
+        transitions:
+          - to: "production_100_percent"
+            condition: "all_monitors_pass"
+          - to: "rollback"
+            condition: "any_monitor_fails"
+            auto_trigger: true
+      
+      production_100_percent:
+        actions: ["monitor_for_24h"]
+      
+      rollback:
+        actions: ["revert_to_last_stable", "alert_on_call", "create_incident"]
+  
+  pre_deployment_checklist:
+    - id: "tests_passing"
+      check: "all tests (unit, integration, e2e) pass"
+      blocking: true
+    - id: "code_review"
+      check: "approved by 2 engineers"
+      blocking: true
+    - id: "secrets_rotation"
+      check: "no secrets > 90 days old"
+      blocking: true
+    - id: "migrations_tested"
+      check: "DB migrations tested on staging"
+      blocking: true
+    - id: "schema_compatibility"
+      check: "Drizzle schema backward compatible or dark-launched"
+      blocking: true
+    - id: "alerts_configured"
+      check: "monitoring alerts configured for new endpoints"
+      blocking: false
+    - id: "on_call_available"
+      check: "on-call engineer available during rollout"
+      blocking: true
+    - id: "rollback_documented"
+      check: "rollback plan documented"
+      blocking: true
+
+ai_agent_protocol:
+  markers:
+    AI-HALT:
+      meaning: "Ambiguous or violates P0 security"
+      action: "Pause execution and request human clarification"
+      severity: "blocking"
+    
+    AI-TODO:
+      meaning: "Missing dependency or blocked"
+      action: "Add comment with blocker details"
+      severity: "non-blocking"
+    
+    AI-NOTE:
+      meaning: "Potential rule violation"
+      action: "Flag for human review in PR"
+      severity: "warning"
+    
+    AI-WARN:
+      meaning: "Performance or security concern"
+      action: "Highlight with severity and mitigation suggestions"
+      severity: "warning"
+  
+  interaction_triggers:
+    security_violation:
+      pattern: "user_requests_storing_secrets_in_env|bypassing_jwt_validation|skipping_input_validation"
+      action: "AI-HALT"
+      response_template: |
+        Cannot implement: violates P0 security (ref:principles.security_first)
+        
+        Recommended alternatives:
+        1. {alternative_1}
+        2. {alternative_2}
+        
+        Proceed with alternative?
+    
+    unclear_write_classification:
+      pattern: "cannot_determine_sync_vs_async_from_context"
+      action: "ASK"
+      questions:
+        - "Will users see this data immediately in the UI?"
+        - "Is this security-critical (auth, roles, permissions)?"
+        - "Is eventual consistency acceptable (5-30 second delay)?"
+    
+    architecture_deviation:
+      pattern: "request_violates_three_layer_architecture"
+      action: "AI-NOTE"
+      response_template: |
+        This violates three-layer architecture (ref:principles.three_layer_arch)
+        
+        Current request: {description}
+        Violation: {violation_details}
+        
+        Proceed with deviation? (Requires documentation)
+  
+  rules:
+    - "respect_existing_code_structure"
+    - "never_refactor_without_explicit_instruction"
+    - "ask_before_major_architectural_changes"
+    - "document_all_assumptions_in_comments"
+    - "flag_unknowns_as_AI-TODO_instead_of_guessing"
+    - "always_include_correlationId_in_logs"
+
+anti_patterns:
+  handler_calls_d1_directly:
+    description: "Handler bypassing Service/Repository layers"
+    severity: "CRITICAL"
+    why_bad: "Violates three-layer architecture; skips RBAC"
+    instead: "Handler → Service → Repository → D1"
+  
+  missing_zod_validation:
+    description: "Accepting user input without Zod validation"
+    severity: "CRITICAL"
+    why_bad: "SQL injection, XSS, data corruption risks"
+    instead: "Always validate with Zod schema in Handler"
+  
+  silent_error_swallowing:
+    description: "Catching errors without logging or DLQ"
+    severity: "CRITICAL"
+    why_bad: "Data loss, no observability, debugging impossible"
+    instead: "Log with correlationId OR send to DLQ"
+  
+  hardcoded_config_values:
+    description: "Magic numbers instead of env vars"
+    severity: "MANDATORY"
+    why_bad: "Cannot tune without code changes"
+    instead: "Use env vars with Zod validation"
+  
+  missing_correlationid:
+    description: "Logs without correlationId"
+    severity: "MANDATORY"
+    why_bad: "Cannot trace requests through system"
+    instead: "Include correlationId in every log entry"
+
+code_templates:
+  handler:
+    file: "src/handlers/{name}Handler.ts"
+    template: |
+      import { z } from 'zod';
+      import type { CloudflareEnv } from '@/types/env';
+      import { {serviceName}Service } from '@/services/{serviceName}Service';
+      
+      const {schemaName}Schema = z.object({
+        // TODO: Define schema fields
+      });
+      
+      export async function handle{Name}(
+        request: Request,
+        env: CloudflareEnv
+      ): Promise<Response> {
+        const correlationId = request.headers.get('x-correlation-id') ?? crypto.randomUUID();
+        
+        try {
+          // Validate input
+          const body = await request.json();
+          const result = {schemaName}Schema.safeParse(body);
+          
+          if (!result.success) {
+            return new Response('Invalid request', { status: 400 });
+          }
+          
+          // Call service layer
+          const serviceResult = await {serviceName}Service.{operation}(result.data, env);
+          
+          if (!serviceResult.ok) {
+            // Handle service error
+            return new Response('Operation failed', { status: 500 });
+          }
+          
+          return Response.json(serviceResult.value);
+        } catch (error) {
+          console.error({ correlationId, level: 'error', service: '{serviceName}', error });
+          return new Response('Internal server error', { 
+            status: 500,
+            headers: { 'X-Correlation-Id': correlationId }
+          });
+        }
+      }
+    variables: ["name", "Name", "schemaName", "serviceName", "operation"]
+  
+  service:
+    file: "src/services/{name}Service.ts"
+    template: |
+      import type { CloudflareEnv } from '@/types/env';
+      import type { Result } from '@/types/result';
+      import { {repositoryName}Repository } from '@/repository/{repositoryName}Repository';
+      
+      export class {Name}Service {
+        static async {operation}(
+          data: {DataType},
+          userId: string,
+          env: CloudflareEnv
+        ): Promise<Result<{ReturnType}>> {
+          // RBAC authorization
+          const user = await {repositoryName}Repository.getUserById(userId, env);
+          if (!user.hasPermission('{permission}')) {
+            return { ok: false, error: 'Insufficient permissions' };
+          }
+          
+          // Business logic
+          // TODO: Implement business logic
+          
+          // Call repository
+          const result = await {repositoryName}Repository.{repoMethod}(data, env);
+          
+          return result;
+        }
+      }
+    variables: ["name", "Name", "operation", "DataType", "ReturnType", "repositoryName", "permission", "repoMethod"]
+  
+  input_validation:
+    template: |
+      import { z } from 'zod';
+      
+      const {schemaName}Schema = z.object({
+        // Required fields
+        {field1}: z.string().min(1).max(100),
+        {field2}: z.string().email(),
+        
+        // Optional fields
+        {field3}: z.number().positive().optional(),
+      });
+      
+      export type {SchemaName} = z.infer<typeof {schemaName}Schema>;
+      
+      // Usage in handler
+      const result = {schemaName}Schema.safeParse(body);
+      if (!result.success) {
+        return new Response('Invalid request', { status: 400 });
+      }
+      // result.data is now type-safe {SchemaName}
+    variables: ["schemaName", "SchemaName", "field1", "field2", "field3"]
+
+patterns_reference:
+  result_type:
+    id: "ref:types.result"
+    file: "types/result.ts"
+    description: "Use Result<T> for operational errors"
+    usage: "Return { ok: true, value: T } or { ok: false, error: string }"
+  
+  branded_types:
+    id: "ref:types.branded"
+    file: "types/branded.ts"
+    description: "Apply Brand<T,B> to critical strings"
+    examples: ["UserId", "Email", "CorrelationId"]
+    validation: "Use type guards for runtime validation"
+  
+  dlq_writer:
+    id: "ref:lib.dlq"
+    file: "lib/dlq.ts"
+    implements: "error_handling.dead_letter_queue"
+    exports: ["writeToDLQ", "DLQEntry"]
+  
+  circuit_breaker:
+    id: "ref:lib.circuit_breaker"
+    file: "lib/circuitBreaker.ts"
+    implements: "error_handling.circuit_breaker"
+    exports: ["CircuitBreaker"]
+  
+  jwt_validator:
+    id: "ref:lib.auth"
+    file: "lib/auth.ts"
+    implements: "security.authentication.jwt_validation"
+    exports: ["validateJWT", "JWTPayload"]
+  
+  structured_logger:
+    id: "ref:observability.logger"
+    file: "observability/logger.ts"
+    implements: "observability.structured_logging"
+    exports: ["logger", "LogEntry"]
+
+```

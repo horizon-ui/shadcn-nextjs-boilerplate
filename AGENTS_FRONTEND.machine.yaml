@@ -1,0 +1,651 @@
+# AGENTS_FRONTEND.machine.yaml — Machine-friendly YAML manifest
+
+```yaml
+
+
+# AGENTS_FRONTEND.machine.yaml
+# Machine-friendly YAML manifest for NextJS development
+meta:
+  version: "9.0-enterprise"                 # spec version
+  platform: "nextjs-15+ app-router"        # primary platform
+  target: "ai-coding-agent"
+  scope: "frontend-services"
+  philosophy:                                    # human-summary flags
+    - "server-first"
+    - "accessible"
+    - "performant"
+    - "secure"
+
+principles:                                  # core high-level rules
+  - id: server_first
+    rule: "Render on server by default (RSC)."
+    level: CRITICAL
+    comment: "Use server components unless client behavior required."
+  - id: ux_nonnegotiable
+    rule: "Performance and accessibility first."
+    level: CRITICAL
+  - id: kiss
+    rule: "Prefer platform APIs before adding libraries."
+    level: RECOMMENDED
+  - id: explicitness
+    rule: 'Declare "use client" / "use server" explicitly in files.'
+    level: MANDATORY
+  - id: type_safety
+    rule: "Strict TypeScript; use branded types for critical values."
+    level: CRITICAL
+  - id: fail_fast
+    rule: "Validate inputs early; fail fast on invalid config."
+    level: MANDATORY
+
+enforcement_levels:                           # enforcement semantics
+  CRITICAL: "CI/Runtime enforced; build or runtime must fail."
+  MANDATORY: "Linter/Review enforced; PR blocked if violated."
+  RECOMMENDED: "Advisory; allow with justification."
+
+architecture:
+  rendering:
+    default_mode: server                      # server components by default
+    client_allowed_if:                        # conditions permitting client components
+      - interactivity_required                 # clicks, forms, gestures
+      - uses_browser_api                       # localStorage, geolocation, etc.
+      - uses_react_hooks                       # useState, useEffect, etc.
+      - real_time_subscriptions
+    boundaries:
+      require_use_client_top: true             # "use client" at top of file
+      prohibit_import_rsc_into_client: true    # client components must not import RSC
+    route_segments:
+      require_files_per_segment:
+        - loading.tsx
+        - error.tsx
+        - not-found.tsx
+      comment: "Each route segment should include these handlers where applicable."
+
+  folder_structure:                            # canonical project layout (top-level)
+    app: "routes & layouts (RSC)"
+    components:
+      ui: "atomic, stateless (shadcn patterns)"
+      layout: "site structure (header, sidebar)"
+      features: "stateful feature components"
+      providers: "context and provider components"
+    data:
+      server: "server actions, data fetching"
+      client: "TanStack hooks, Zustand stores"
+    lib: ["db", "api", "errors", "logger", "utils"]
+    services: "business logic, Result<T> return style"
+    stores: "Zustand stores (feature-scoped)"
+    types: "TypeScript types & branded types"
+    validation: "Zod schemas"
+    config: "external JSON configs"
+    tests: "E2E and other tests"
+
+styling:
+  strategy:
+    primary: "Tailwind CSS (mandatory)"        # base rule
+    css_modules_allowed_for:
+      - complex_animations
+      - scoped_media_queries
+      - third_party_overrides
+    forbid_inline_styles: true
+    design_tokens: "Export tokens to tailwind.config.ts via theme.extend"
+  theming:
+    provider_location: "app/layout.tsx"
+    next_themes_config:
+      attribute: "class"
+      defaultTheme: "system"
+      enableSystem: true
+      disableTransitionOnChange: true
+    no_flash_strategy:
+      - server_set_html_class: true
+      - suppressHydrationWarning_on_html: true
+    accessibility:
+      respect_prefers_reduced_motion: true
+      respect_prefers_color_scheme: true
+      provide_manual_toggle: true
+    components:
+      theme_toggle: "components/ui/ThemeToggle (keyboard accessible)"
+
+data_and_state:
+  server_data:
+    fetch_method: "next/fetch"                 # use Next fetch with caching
+    cache_strategies:
+      force_cache: "static (default)"
+      no_store: "always fresh"
+      revalidate_seconds: 3600
+    use_cache_tags: true
+  server_actions:
+    require_use_server: true
+    validate_inputs_with: "zod"
+    return_style: "Result<T> for operational errors"
+    csrf_protection_required: true
+    colocate_with_feature: true
+  client_fetching:
+    primary_tool: "TanStack Query"
+    default_query_config:
+      staleTime_ms: 300000                     # 5 minutes
+      gcTime_ms: 1800000                       # 30 minutes
+      retry: 2
+      refetchOnWindowFocus: false
+    typical_use_cases:
+      - post_hydration_refresh
+      - optimistic_updates
+      - polling
+      - client_pagination
+  client_state:
+    primary_tool: "Zustand"
+    rules:
+      - "One store per feature domain"
+      - "Persist with Zod schema validation when persisted"
+      - "Avoid global stores for unrelated concerns"
+      - "Subscribe to minimal slices"
+  state_selection_priority:                    # canonical ordering
+    - url_params
+    - server_state
+    - url_plus_server
+    - client_state
+    - local_storage
+
+images:                                        # Cloudflare Images & variants
+  primary_service: "Cloudflare Images"          # mandatory
+  integration: "next/image with CF resizing"
+  config:
+    file: "config/images.json"
+    validate_with: "zod"
+    require_init_on_startup: true               # initialize in root layout
+    cache_config_for_lifetime: true
+  presets:
+    comment: "Named presets (hero, thumbnail, avatar) with size variants"
+    standard_widths: [400, 600, 800, 1200, 1920]
+    default_quality: 85
+    rule: "Always use presets; do not hardcode dimensions in components."
+  url_builder:
+    service: "ImageUrlBuilder"
+    require_validation_of_sources: true
+    branded_type: "ImageUrl"
+    cloudflare_format: "/cdn-cgi/image/{transformations}/{source}"
+    allowed_transforms: ["width","height","quality","fit","format"]
+  component_integration:
+    optimized_component: "OptimizedImage wrapping next/image"
+    responsive_component: "ResponsiveImage generating srcset"
+    rules:
+      - "Alt text mandatory for all images"
+      - "Specify width & height or use fill"
+      - "Lazy load by default; priority for LCP images only"
+  performance_targets:
+    transformation_time_ms: 50
+    bandwidth_reduction_percent: "60-80%"
+  anti_patterns:
+    - "Hardcoded image dimensions in components"
+    - "Direct URLs without transformations"
+    - "Missing alt text"
+    - "Large originals > 2MB unoptimized"
+    - "Unvalidated image sources (path traversal)"
+
+accessibility:
+  standard: "WCAG 2.1 AA"                      # mandatory baseline
+  semantic_html_required: true
+  aria_when_needed: true
+  keyboard_navigation_required: true
+  focus_management:
+    visible_indicators: true
+    trap_in_modals: true
+    restore_after_route_change: true
+    skip_links_required: true
+  color_contrast:
+    text_minimum: "4.5:1"
+    ui_components_minimum: "3:1"
+  motion:
+    respect_prefers_reduced_motion: true
+  async_component_states_required:
+    - loading
+    - empty
+    - error
+    - success
+  forms:
+    require_label_for_inputs: true
+    error_messages_linked_via_aria_describedby: true
+    required_fields_marked: true
+    group_related_fields_with_fieldset: true
+    inline_validation_preferred: true
+
+performance:
+  budgets:                                      # critical metrics & enforcement
+    LCP:
+      target_s: 2.5
+      device: mobile
+      enforcement: CI_FAIL
+    INP:
+      target_ms: 200
+      enforcement: CI_WARN
+    CLS:
+      target: 0.1
+      enforcement: RUM_WARN
+    FCP:
+      target_s: 1.8
+      enforcement: CI_FAIL
+    TTFB:
+      target_ms: 600
+      enforcement: monitoring
+    bundle_route:
+      max_kb_gzip: 120
+      enforcement: CI_FAIL
+    image_route:
+      max_kb: 500
+      enforcement: CI_WARN
+  practices:
+    images:
+      use_next_image: true
+      require_alt: true
+      require_dimensions_or_fill: true
+      use_sizes_attribute: true
+      optimize_formats: ["WebP","AVIF"]
+      priority_only_for_lcp: true
+    code_splitting: true
+    dynamic_imports_for_heavy_components: true
+    fonts:
+      use_next_font_with_subsetting: true
+      font_display: swap
+      preload_critical: true
+    prefetching:
+      use_next_link_prefetch: true
+  monitoring:
+    lighthouse_ci:
+      run_on: PR
+      min_score: 90
+      enforcement: CI_FAIL
+    bundle_analyzer: true
+    web_vitals_rum: true
+
+error_handling:
+  types:
+    programming_errors:
+      behavior: throw
+      rationale: "Detect bugs; allow crash for early visibility"
+    operational_errors:
+      behavior: "Return Result<T>"
+      rationale: "Expected runtime failures handled gracefully"
+    validation_errors:
+      behavior: "Return user-friendly error messages"
+    network_errors:
+      behavior: "Retry with exponential backoff"
+  boundaries:
+    global_boundary: "app/layout.tsx"           # required
+    route_boundaries: "error.tsx per segment"
+    feature_boundaries: true
+    component_boundaries_for_risky_components: true
+  ui_requirements:
+    user_friendly_message: true
+    retry_button_when_recoverable: true
+    report_button_to_sentry: true
+    fallback_to_safe_state: true
+  logging:
+    server: "pino structured logging"
+    client: "client logger + sentry integration"
+    require_correlation_ids: true
+    log_levels: ["debug","info","warn","error","fatal"]
+    never_swallow_errors: true
+
+security:
+  client_side:
+    forbid_secrets: true                        # never expose API keys/tokens
+    input_validation: "zod at boundaries"
+    output_encoding: "escape user content"
+    xss_prevention:
+      forbid_dangerouslySetInnerHTML: true
+      allowed_with_sanitization_and_approval: true
+      sanitizer: "DOMPurify if HTML rendering required"
+    csrf_protection_on_mutations: true
+    content_security_policy: "nonce-based recommended"
+    trusted_types_enable_when_possible: true
+  headers_required:
+    - csp_nonced
+    - Strict-Transport-Security: "max-age=63072000; includeSubDomains"
+    - X-Frame-Options: ["SAMEORIGIN","DENY"]
+    - X-Content-Type-Options: "nosniff"
+    - Referrer-Policy: "origin-when-cross-origin"
+    - Permissions-Policy: "disable unused features"
+  cookies:
+    SameSite: ["Strict","Lax"]                  # choose strict unless incompatible
+    Secure_flag_required_in_prod: true
+    HttpOnly_for_sensitive: true
+  env_vars:
+    require_zod_validation: true
+    fail_build_on_invalid: true
+    public_prefix: "NEXT_PUBLIC_*"
+    never_commit_dotenv_local: true
+    provide_env_example_file: ".env.example"
+  dependency_security:
+    automated_scanning: ["Dependabot","Snyk","npm audit"]
+    update_frequency: "monthly"
+    license_check_required: true
+    remove_unused_immediately: true
+
+testing:
+  levels:
+    unit:
+      tool: "Vitest"
+      scope: "pure functions, utilities"
+      coverage_min_percent: 85
+      run_on: ["pre-commit","CI"]
+    integration:
+      tool: "Vitest + React Testing Library"
+      scope: "components, hooks"
+      coverage_min_percent: 85
+      run_on: ["CI"]
+    e2e:
+      tool: "Playwright"
+      scope: "critical user flows"
+      run_on: ["CI","nightly"]
+      cross_browser: ["chrome","firefox","safari","mobile_chrome"]
+    a11y:
+      tool: ["axe-core","jest-axe"]
+      fail_on_violation: true
+      run_on: ["CI"]
+    visual:
+      tool: "Playwright snapshots"
+      scope: "key pages"
+      optional: true
+  best_practices:
+    co_locate_tests_with_source: true
+    test_types:
+      - happy_path
+      - error_states
+      - edge_cases
+      - loading_states
+      - empty_states
+    mocking:
+      external_deps: true
+      internal_module_mocking: "avoid excessive"
+      api_mock_tool: "MSW"
+    assertions:
+      prefer_semantic_queries: true
+      avoid_testid_unless_needed: true
+  test_philosophy:
+    tests_document_behavior: true
+    flaky_tests_immediately_fix_or_delete: true
+
+seo_and_metadata:
+  metadata_per_route:
+    require_generateMetadata: true
+    title_length_chars: "50-60"
+    description_length_chars: "150-160"
+    require_canonical: true
+    require_og_tags: ["og:title","og:description","og:image","og:url"]
+    require_twitter_cards: true
+    require_json_ld_when_applicable: true
+  images_for_og:
+    dimension_px: [1200,630]
+    max_size_mb: 1
+    prefer_dynamic_og: "next/og ImageResponse when needed"
+  technical_seo:
+    require_sitemap: true
+    robots_txt_present: true
+    hreflang_when_multi_locale: true
+    canonical_tags_required: true
+  resource_hints:
+    use_preconnect_for_critical_third_parties: true
+    dns_prefetch_for_noncritical_third_parties: true
+    preload_critical_fonts_and_images: true
+    prefetch_next_page_resources: true
+
+i18n:
+  when_mandatory:
+    - multiple_languages
+    - region_specific_content
+    - currency_or_date_format_variation
+  implementation:
+    recommended_lib: "next-intl (or react-intl)"
+    folder_structure: "/app/[locale]/page.tsx"
+    translations_storage: "/locales/<lang>/*.json"
+    require_type_generation_from_keys: true
+    rtl_support:
+      require_dir_attribute_for_rtl: true
+  rules:
+    no_hardcoded_strings: true
+    provide_context_for_translators: true
+    use_icu_for_plurals: true
+    support_dynamic_variables_in_translations: true
+    fallback_language: "en"
+
+monitoring_observability:
+  error_tracking:
+    tool: "Sentry (or equivalent)"
+    capture:
+      - unhandled_exceptions
+      - error_boundaries
+      - async_rejections
+      - network_errors
+    context_to_capture:
+      - anonymized_user_id
+      - route_or_component
+      - breadcrumbs_of_user_actions
+      - device_browser_info
+    sampling:
+      errors: "100%"
+      transactions: "10%"
+  performance_monitoring:
+    core_web_vitals: ["LCP","INP","CLS"]
+    custom_metrics:
+      - TTI
+      - FCP
+      - TTFB
+    rum: true
+    synthetic: "Lighthouse CI"
+  analytics:
+    tool: "GA4"
+    consent_required: true
+    consent_storage: "localStorage"
+    respect_do_not_track: true
+    anonymize_ip: true
+    no_pii_in_events: true
+
+ci_cd_and_deploy:
+  pipeline_steps_ordered:
+    - lint: ["ESLint","Prettier"]
+    - type_check: "TypeScript"
+    - unit_tests: "Vitest (coverage >=85%)"
+    - integration_tests: "Vitest + RTL"
+    - a11y_tests: "axe-core (zero violations)"
+    - e2e_tests: "Playwright (critical paths)"
+    - build: "next build"
+    - bundle_check: "per-route <= 120KB gzip"
+    - lighthouse: "score >= 90"
+  deployment:
+    preview_per_pr: true
+    staging_branch: "develop"
+    production_branch: "main"
+    rollback_on_health_failure: true
+    feature_flags_for_risky_features: true
+  environment_parity:
+    staging_similar_to_production: true
+    anonymize_staging_data: true
+    secrets_use_secret_manager: true
+  health_checks:
+    endpoint: "/api/health"
+    checks: ["db_connectivity","third_party_apis","memory_cpu","error_rate"]
+    frequency_seconds: 30
+    auto_rollback_on_failure: true
+
+error_recovery_runbook:                         # summarized runbook with thresholds
+  scenarios:
+    blank_screen:
+      detection: "error_rate > 10%"
+      response_steps:
+        - "check_error_logs"
+        - "verify_build"
+        - "check_cdn"
+      rollback_trigger: " > 10% users affected"
+    infinite_redirect:
+      detection: "redirect_loop_detected"
+      response_steps:
+        - "clear_session"
+        - "redirect_to /error"
+        - "fix_routing"
+      rollback_trigger: immediate
+    api_failure:
+      detection: "5xx_errors > 5%"
+      response_steps:
+        - "show_error_ui"
+        - "enable_retry"
+        - "check_backend"
+      rollback_trigger: "backend_issue"
+    performance_regression:
+      detection: "LCP > 3.5s"
+      response_steps:
+        - "check_bundle_size"
+        - "check_images"
+        - "check_third_party_scripts"
+      rollback_trigger: " > 20% regression"
+    memory_leak:
+      detection: "memory_usage > 80%"
+      response_steps:
+        - "check_for_leaks"
+        - "restart_service"
+        - "fix_and_deploy"
+      rollback_trigger: "service_degradation"
+  rollback_procedure:
+    - identify_last_stable_version: true
+    - trigger_rollback_via_dashboard: true
+    - verify_health_checks_pass: true
+    - monitor_error_rate_after_rollback: true
+    - run_postmortem: true
+
+governance:
+  dependency_management:
+    new_dependency_requirements:
+      - justification: true
+      - bundle_impact_kb: "<10"
+      - maintenance_status_last_update_months: "<=12"
+      - license_compatibility_check: true
+      - security_audit: true
+    regular_audits_monthly: true
+    remove_unused_immediately: true
+  breaking_changes:
+    rfc_process_required: true
+    migration_guide_required: true
+    deprecation_warnings_before_removal: true
+    semantic_versioning: true
+  code_quality_rules:
+    eslint_presets:
+      - "@typescript-eslint/recommended-type-checked"
+      - "eslint-plugin-react"
+      - "eslint-plugin-react-hooks"
+      - "eslint-plugin-jsx-a11y"
+      - "eslint-config-next"
+    custom_rules:
+      - enforce_use_client_placement: true
+      - enforce_folder_structure: true
+      - max_complexity: 10
+      - max_lines_per_file: 300
+      - max_function_params: 3
+  review_checklist:
+    - tests_added_or_updated
+    - docs_updated
+    - type_safety_verified
+    - accessibility_verified
+    - performance_impact_assessed
+    - security_considered
+    - error_handling_present
+    - logging_added_where_appropriate
+
+ai_agent_protocol:                               # agent behavior markers & actions
+  markers:
+    AI-HALT:
+      meaning: "Ambiguous or risky task"
+      action: "Pause and request human clarification"
+    AI-TODO:
+      meaning: "Missing dependency or blocked task"
+      action: "Comment with blocker"
+    AI-NOTE:
+      meaning: "Potential rule violation"
+      action: "Flag for human review"
+    AI-WARN:
+      meaning: "Performance or security concern"
+      action: "Highlight issue with severity"
+  rules_for_agents:
+    respect_existing_code: true
+    do_not_refactor_without_instruction: true
+    ask_before_major_arch_changes: true
+    document_assumptions: true
+    flag_unknowns_instead_of_guessing: true
+  on_ambiguity: "AI-HALT"                         # default ambiguity policy
+  cross_reference_prefix: "ref:"                 # used when linking to rule IDs below
+
+patterns_and_reference:                          # condensed REFERENCE -> code patterns & IDs
+  id_prefix: "ref"
+  items:
+    - id: "images.init"                           # ref: images.init
+      title: "Image config loader"
+      description: "Initialize config from config/images.json with Zod validation; cached single load."
+      implementation_hint: "initializeImageConfig() -> Result<ImageConfig>"
+      enforcement_ref: "images.config"
+    - id: "types.result"
+      title: "Result<T> type"
+      description: "Use Result<T> for operational returns; provide ok/err helpers and mapping utilities."
+      implementation_hint: "types/result.ts"
+      enforcement_ref: "error_handling.types.operational_errors"
+    - id: "types.branded"
+      title: "Branded types"
+      description: "Apply Brand<T,B> to critical strings (ImageUrl, UserId, Email). Validate with guards."
+      implementation_hint: "types/branded.ts"
+      enforcement_ref: "type_safety"
+    - id: "theme.provider"
+      title: "Theme Provider + RootProviders"
+      description: "ThemeProvider in RootProviders with next-themes and QueryClientProvider."
+      implementation_hint: "components/providers/root-providers.tsx"
+      enforcement_ref: "styling.theming"
+    - id: "optimised_image_component"
+      title: "OptimizedImage component"
+      description: "Client component wrapping next/image and using ImageUrlBuilder/presets."
+      implementation_hint: "components/ui/optimized-image.tsx"
+      enforcement_ref: "images.component_integration"
+    - id: "responsive_image"
+      title: "ResponsiveImage with srcset"
+      description: "Generate srcset using buildResponsiveSrcSet and presets."
+      implementation_hint: "components/ui/responsive-image.tsx"
+      enforcement_ref: "images.component_integration"
+    - id: "server_action_pattern"
+      title: "Server action pattern"
+      description: "Server action decorated with 'use server', Zod validation, Result<T> returns, CSRF checks."
+      implementation_hint: "data/server/*"
+      enforcement_ref: "data_and_state.server_actions"
+    - id: "tanstack_default"
+      title: "TanStack default QueryClient config"
+      description: "staleTime, gcTime, retry, no refetch on window focus defaults in RootProviders."
+      implementation_hint: "RootProviders QueryClient creation"
+      enforcement_ref: "data_and_state.client_fetching.default_query_config"
+    - id: "error_boundary"
+      title: "FeatureErrorBoundary pattern"
+      description: "Client-side error boundary class that logs and offers retry/report UI."
+      implementation_hint: "components/error-boundaries/feature-error-boundary.tsx"
+      enforcement_ref: "error_handling.boundaries"
+    - id: "forms.zod_rhf"
+      title: "React Hook Form + Zod pattern"
+      description: "Use zodResolver, aria-describedby for errors, and accessible labels."
+      implementation_hint: "components/forms/*"
+      enforcement_ref: "accessibility.forms"
+    - id: "testing.vitest"
+      title: "Vitest + RTL examples"
+      description: "Co-located tests, 85% coverage thresholds, MSW for API mocking."
+      implementation_hint: "tests/ and *.test.tsx files"
+      enforcement_ref: "testing.levels.unit"
+    - id: "ci.script_examples"
+      title: "package.json scripts"
+      description: "Standard scripts for dev, build, lint, type-check, tests, and Cloudflare pages deploy."
+      implementation_hint: "package.json (REFERENCE.md)"
+      enforcement_ref: "ci_cd_and_deploy.pipeline_steps_ordered"
+  lookup:
+    # example usage: agent may map rule id to enforcement and implementation hint
+    by_enforcement_ref:
+      "images.config": ["ref:images.init"]
+      "type_safety": ["ref:types.branded","ref:types.result"]
+      "styling.theming": ["ref:theme.provider"]
+      "images.component_integration": ["ref:optimised_image_component","ref:responsive_image"]
+      "error_handling.boundaries": ["ref:error_boundary"]
+      "data_and_state.server_actions": ["ref:server_action_pattern"]
+
+# End of manifest
+# Notes:
+# - Use "ref:<id>" to reference patterns above in agent actions.
+# - Agents should treat CRITICAL rules as non-negotiable and MANDATORY rules as PR blockers.
+# - Keep this file authoritative; link to separate human docs for long examples if needed.
+```
