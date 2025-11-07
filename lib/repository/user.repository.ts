@@ -172,6 +172,7 @@ export class UserRepository {
       // TODO: Replace with actual database query
       // const user = await prisma.user.create({ data });
 
+      // Use native Node.js crypto for UUID generation
       const newUser: User = {
         id: createUserId(crypto.randomUUID()),
         email: data.email,

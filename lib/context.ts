@@ -20,10 +20,11 @@ export interface RequestContext {
 const asyncLocalStorage = new AsyncLocalStorage<RequestContext>();
 
 /**
- * Generate a correlation ID
+ * Generate a correlation ID using native crypto.randomUUID()
  */
 export function generateCorrelationId(): string {
-  return `${Date.now()}-${Math.random().toString(36).substring(2, 11)}`;
+  // Use native Node.js crypto.randomUUID() for better uniqueness
+  return crypto.randomUUID();
 }
 
 /**
