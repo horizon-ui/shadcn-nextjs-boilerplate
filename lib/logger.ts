@@ -106,13 +106,32 @@ class Logger {
         break;
     }
 
-    // TODO: Send to Sentry or other logging service
-    // if (level === 'error' || level === 'fatal') {
-    //   Sentry.captureException(error || new Error(message), {
-    //     level: level === 'fatal' ? 'fatal' : 'error',
-    //     contexts: { custom: context },
-    //   });
-    // }
+    // Send errors to Sentry in production
+    if (process.env.NODE_ENV === 'production' && (level === 'error' || level === 'fatal')) {
+      try {
+        // Lazy import Sentry to avoid issues in development
+        import('@sentry/nextjs').then((Sentry) => {
+          Sentry.captureException(error || new Error(message), {
+            level: level === 'fatal' ? 'fatal' : 'error',
+            contexts: {
+              custom: context,
+              request: {
+                correlationId: requestContext?.correlationId,
+                userId: requestContext?.userId,
+                userRole: requestContext?.userRole,
+              },
+            },
+            tags: {
+              correlationId: requestContext?.correlationId,
+            },
+          });
+        }).catch(() => {
+          // Sentry import failed, continue without it
+        });
+      } catch {
+        // Fail silently to avoid breaking the application
+      }
+    }
   }
 
   debug(message: string, context?: LogContext) {

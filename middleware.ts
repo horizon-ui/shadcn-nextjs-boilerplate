@@ -1,9 +1,104 @@
-import { type NextRequest } from 'next/server';
+/**
+ * Next.js Middleware
+ * Runs on every request before reaching route handlers
+ * Implements: Rate limiting, request logging, security headers
+ */
+
+import { NextRequest, NextResponse } from 'next/server';
+import { checkRateLimit, getRateLimitHeaders } from './lib/rate-limit';
 
 export async function middleware(request: NextRequest) {
-  // TODO: Add middleware logic for Cloudflare deployment
-  // Example: Authentication, rate limiting, etc.
-  return;
+  const { pathname } = request.nextUrl;
+
+  // Skip rate limiting for health check and static assets
+  if (pathname === '/api/health') {
+    return NextResponse.next();
+  }
+
+  // Apply rate limiting to API routes
+  if (pathname.startsWith('/api/')) {
+    const identifier = getRateLimitIdentifier(request);
+
+    // Stricter limits for auth endpoints (prevent brute force)
+    if (pathname.startsWith('/api/auth/')) {
+      const result = checkRateLimit(identifier, {
+        limit: 5, // 5 requests
+        window: 60, // per minute
+      });
+
+      if (!result.success) {
+        return NextResponse.json(
+          {
+            error: 'Too many requests',
+            message: 'Rate limit exceeded. Please try again later.',
+          },
+          {
+            status: 429,
+            headers: {
+              ...getRateLimitHeaders(result),
+              'Retry-After': String(Math.ceil((result.reset - Date.now()) / 1000)),
+            },
+          }
+        );
+      }
+
+      // Add rate limit headers to successful responses
+      const response = NextResponse.next();
+      Object.entries(getRateLimitHeaders(result)).forEach(([key, value]) => {
+        response.headers.set(key, value);
+      });
+      return response;
+    }
+
+    // Standard rate limit for other API routes
+    const result = checkRateLimit(identifier, {
+      limit: 100, // 100 requests
+      window: 60, // per minute
+    });
+
+    if (!result.success) {
+      return NextResponse.json(
+        {
+          error: 'Too many requests',
+          message: 'Rate limit exceeded. Please try again later.',
+        },
+        {
+          status: 429,
+          headers: {
+            ...getRateLimitHeaders(result),
+            'Retry-After': String(Math.ceil((result.reset - Date.now()) / 1000)),
+          },
+        }
+      );
+    }
+
+    // Add rate limit headers
+    const response = NextResponse.next();
+    Object.entries(getRateLimitHeaders(result)).forEach(([key, value]) => {
+      response.headers.set(key, value);
+    });
+    return response;
+  }
+
+  // Continue without rate limiting for non-API routes
+  return NextResponse.next();
+}
+
+function getRateLimitIdentifier(request: NextRequest): string {
+  // Get IP from Cloudflare headers
+  const cfConnectingIp = request.headers.get('CF-Connecting-IP');
+  if (cfConnectingIp) {
+    return cfConnectingIp;
+  }
+
+  // Fallback to X-Forwarded-For
+  const xForwardedFor = request.headers.get('X-Forwarded-For');
+  if (xForwardedFor) {
+    return xForwardedFor.split(',')[0].trim();
+  }
+
+  // Use IP from request
+  return request.ip || 'unknown';
 }
 
 export const config = {

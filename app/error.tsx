@@ -17,10 +17,25 @@ export default function Error({
   reset: () => void;
 }) {
   useEffect(() => {
-    // Log error to console
-    console.error('Global error:', error);
+    // Log error to console in development
+    if (process.env.NODE_ENV === 'development') {
+      console.error('Application error:', error);
+    }
 
-    // TODO: Send to error tracking service (Sentry)
+    // Send to Sentry in production
+    if (process.env.NODE_ENV === 'production') {
+      import('@sentry/nextjs').then((Sentry) => {
+        Sentry.captureException(error, {
+          tags: {
+            errorBoundary: 'app',
+            digest: error.digest,
+          },
+        });
+      }).catch(() => {
+        // Sentry not available, log locally
+        console.error('Failed to send error to Sentry:', error);
+      });
+    }
   }, [error]);
 
   return (
