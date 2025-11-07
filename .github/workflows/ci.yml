@@ -53,6 +53,17 @@ jobs:
       - name: Run tests with coverage
         run: npm run test:coverage
 
+      - name: Check coverage thresholds
+        run: |
+          # Fail if coverage drops below 80%
+          COVERAGE=$(cat coverage/coverage-summary.json | jq '.total.lines.pct')
+          echo "Coverage: $COVERAGE%"
+          if (( $(echo "$COVERAGE < 80" | bc -l) )); then
+            echo "❌ Coverage $COVERAGE% is below 80% threshold"
+            exit 1
+          fi
+          echo "✅ Coverage $COVERAGE% meets 80% threshold"
+
       - name: Upload coverage reports
         uses: codecov/codecov-action@v4
         if: always()
@@ -62,10 +73,80 @@ jobs:
           flags: unittests
           fail_ci_if_error: false
 
+  security:
+    name: Security Scanning
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run npm audit
+        run: |
+          # Fail on high/critical vulnerabilities
+          npm audit --audit-level=high
+        continue-on-error: false
+
+      - name: Check for known vulnerabilities with audit
+        run: npm audit --production
+
+      - name: SAST - Check for secrets
+        uses: trufflesecurity/trufflehog@main
+        with:
+          path: ./
+          base: ${{ github.event.repository.default_branch }}
+          head: HEAD
+
+  bundle-size:
+    name: Bundle Size Check
+    runs-on: ubuntu-latest
+    needs: [quality]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build and analyze bundle
+        run: npm run build
+        env:
+          ANALYZE: true
+
+      - name: Check bundle size limits
+        run: |
+          # Check that main bundle is under 500KB
+          BUNDLE_SIZE=$(du -sb .next/static/chunks/main-*.js | cut -f1)
+          MAX_SIZE=512000  # 500KB
+
+          echo "Main bundle size: $((BUNDLE_SIZE / 1024))KB"
+
+          if [ $BUNDLE_SIZE -gt $MAX_SIZE ]; then
+            echo "❌ Bundle size exceeds 500KB limit"
+            exit 1
+          fi
+          echo "✅ Bundle size within limits"
+
   build:
     name: Build Application
     runs-on: ubuntu-latest
-    needs: [quality, test]
+    needs: [quality, test, security, bundle-size]
 
     steps:
       - name: Checkout code
