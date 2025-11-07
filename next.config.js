@@ -5,6 +5,10 @@
  * @see AGENTS_FRONTEND.machine.yaml - security.headers_required
  */
 
+const withBundleAnalyzer = require('@next/bundle-analyzer')({
+  enabled: process.env.ANALYZE === 'true',
+});
+
 const nextConfig = {
   reactStrictMode: true, // Enable strict mode for better error detection
   images: {
@@ -59,4 +63,4 @@ const nextConfig = {
   },
 };
 
-module.exports = nextConfig;
+module.exports = withBundleAnalyzer(nextConfig);

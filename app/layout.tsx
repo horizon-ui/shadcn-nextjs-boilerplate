@@ -1,6 +1,7 @@
 import { PropsWithChildren } from 'react';
 import '@/styles/globals.css';
 import { ThemeProvider } from './theme-provider';
+import { WebVitals } from '@/components/analytics/web-vitals';
 
 export const dynamic = 'force-dynamic';
 
@@ -70,6 +71,7 @@ export default function RootLayout({
         <link rel="icon" href="/img/favicon.ico" />
       </head>
       <body id={'root'} className="loading bg-white">
+        <WebVitals />
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
           <main id="skip">{children}</main>
         </ThemeProvider>

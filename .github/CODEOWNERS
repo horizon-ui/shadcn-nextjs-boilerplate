@@ -1,0 +1,42 @@
+# Code Owners
+# These owners will be automatically requested for review when someone opens a PR
+
+# Global owners (fallback)
+* @your-org/engineering-team
+
+# Architecture and infrastructure
+/ARCHITECTURE.md @your-org/tech-leads
+/wrangler.toml @your-org/devops-team
+/.github/ @your-org/devops-team
+/docs/ @your-org/tech-leads
+
+# Backend code
+/lib/ @your-org/backend-team
+/services/ @your-org/backend-team
+/data/server/ @your-org/backend-team
+/app/api/ @your-org/backend-team
+
+# Frontend code
+/components/ @your-org/frontend-team
+/app/**/page.tsx @your-org/frontend-team
+/app/**/layout.tsx @your-org/frontend-team
+/styles/ @your-org/frontend-team
+
+# Types and validation
+/types/ @your-org/backend-team
+/validation/ @your-org/backend-team
+
+# Configuration
+/package.json @your-org/tech-leads
+/tsconfig.json @your-org/tech-leads
+/next.config.js @your-org/tech-leads
+/tailwind.config.ts @your-org/frontend-team
+
+# Tests
+/tests/ @your-org/qa-team
+vitest.config.ts @your-org/qa-team
+
+# Security-critical files
+/lib/rbac.ts @your-org/security-team
+/lib/errors.ts @your-org/backend-team
+/middleware.ts @your-org/security-team

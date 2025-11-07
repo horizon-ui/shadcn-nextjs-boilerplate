@@ -1,0 +1,8 @@
+# Cloudflare Pages Redirects
+# See: https://developers.cloudflare.com/pages/configuration/redirects/
+
+# Redirect old dashboard route
+/dashboard  /dashboard/main  301
+
+# SPA fallback for client-side routing (if needed)
+# /* /index.html 200

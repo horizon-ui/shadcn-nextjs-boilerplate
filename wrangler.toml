@@ -1,0 +1,44 @@
+# Cloudflare Workers/Pages Configuration
+# See: https://developers.cloudflare.com/pages/framework-guides/nextjs/
+
+name = "shadcn-nextjs-boilerplate"
+compatibility_date = "2024-01-01"
+pages_build_output_dir = ".next"
+
+# KV Namespaces (for sessions, cache)
+[[kv_namespaces]]
+binding = "SESSIONS"
+id = "" # Add your KV namespace ID here
+
+[[kv_namespaces]]
+binding = "CACHE"
+id = "" # Add your KV namespace ID here
+
+# D1 Database (SQLite)
+[[d1_databases]]
+binding = "DB"
+database_name = "production"
+database_id = "" # Add your D1 database ID here
+
+# R2 Storage (Object storage)
+[[r2_buckets]]
+binding = "ASSETS"
+bucket_name = "assets"
+
+# Environment Variables (add secrets via Wrangler CLI or dashboard)
+[vars]
+ENVIRONMENT = "production"
+
+# Preview environment
+[env.preview]
+name = "shadcn-nextjs-boilerplate-preview"
+
+[env.preview.vars]
+ENVIRONMENT = "preview"
+
+# Development environment
+[env.development]
+name = "shadcn-nextjs-boilerplate-dev"
+
+[env.development.vars]
+ENVIRONMENT = "development"
