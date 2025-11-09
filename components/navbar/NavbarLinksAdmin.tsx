@@ -11,6 +11,7 @@ import { OpenContext, UserContext } from '@/contexts/layout';
 import { getRedirectMethod } from '@/utils/auth-helpers/settings';
 import { useTheme } from 'next-themes';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import React, { useContext, useEffect, useState } from 'react';
 import { FiAlignJustify } from 'react-icons/fi';
 import {
@@ -27,7 +28,8 @@ export default function HeaderLinks(props: { [x: string]: any }) {
   const user = useContext(UserContext);
   const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
-  const router = getRedirectMethod() === 'client' ? useRouter() : null;
+  const router = useRouter();
+  const redirectMethod = getRedirectMethod();
   const onOpen = () => {
     setOpen(false);
   };
@@ -40,7 +42,9 @@ export default function HeaderLinks(props: { [x: string]: any }) {
   const handleSignOut = async (e) => {
     e.preventDefault();
     supabase.auth.signOut();
-    router.push('/dashboard/signin');
+    if (redirectMethod === 'client') {
+      router.push('/dashboard/signin');
+    }
   };
   if (!mounted) return null;
   return (
@@ -90,11 +94,11 @@ export default function HeaderLinks(props: { [x: string]: any }) {
               Help & Support
             </Button>
           </a>
-          <a target="blank" href="/#faqs">
+          <Link target="blank" href="/#faqs">
             <Button variant="outline" className="w-full">
               FAQs & More
             </Button>
-          </a>
+          </Link>
         </DropdownMenuContent>
       </DropdownMenu>
 
